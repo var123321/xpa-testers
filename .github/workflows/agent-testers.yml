@@ -60,7 +60,7 @@ on:
         description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name"
         default: sonnet
       llm_base_url:
-        description: "Prefix it with openai: to drive the agents through any OpenAI-compatible API with image input instead of an Anthropic-native one -- the free tier of GitHub Models (openai:https://models.github.ai/inference, no secret at all: the runner's own token is used, with the models: read permission), Gemini (openai:https://generativelanguage.googleapis.com/v1beta/openai, key in LLM_API_KEY) or Groq (openai:https://api.groq.com/openai/v1). scripts/start_llm_bridge.sh starts scripts/llm_bridge.py, which translates Anthropic Messages to OpenAI chat completions and keeps the provider key out of the agent. Anthropic-native endpoints (OpenRouter, DeepSeek, Kimi, GLM) need no prefix. Without this input the agents use Claude: docs/cheaper-models.md"
+        description: "Prefix it with openai: to drive the agents through any OpenAI-compatible API with image input instead of an Anthropic-native one -- e.g. a free tier that reads screenshots: Gemini (openai:https://generativelanguage.googleapis.com/v1beta/openai) or Groq (openai:https://api.groq.com/openai/v1), both with the key in the LLM_API_KEY secret. scripts/start_llm_bridge.sh starts scripts/llm_bridge.py, which translates Anthropic Messages to OpenAI chat completions and keeps the provider key out of the agent. Anthropic-native endpoints (OpenRouter, DeepSeek, Kimi, GLM) need no prefix. Without this input the agents use Claude: docs/cheaper-models.md"
         default: ""
       block_hosts:
         description: Hosts the app must not reach during tests (analytics, ads), space-separated

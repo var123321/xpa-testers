@@ -50,24 +50,25 @@ Mark the input with an `openai:` prefix and the bridge is wired in for you:
 
 ```bash
 gh workflow run agent-testers.yml \
-  -f 'llm_base_url=openai:https://models.github.ai/inference' -f model=openai/gpt-4o-mini \
-  -f android_personas=anna -f ios_personas=none
+  -f 'llm_base_url=openai:https://generativelanguage.googleapis.com/v1beta/openai' \
+  -f model=gemini-2.5-flash -f android_personas=anna -f ios_personas=none
 ```
 
 | Provider | `llm_base_url` | Key | Free tier |
 |---|---|---|---|
-| GitHub Models | `openai:https://models.github.ai/inference` | none: the runner's own token, through the `models: read` permission | The free tier of your GitHub account, no card and no signup: `openai/gpt-4o-mini` and `openai/gpt-4.1*` read images |
 | Google AI Studio (Gemini) | `openai:https://generativelanguage.googleapis.com/v1beta/openai` | `LLM_API_KEY` | Free tier with a per-day request cap: `gemini-2.5-flash` reads images |
 | Groq | `openai:https://api.groq.com/openai/v1` | `LLM_API_KEY` | Free tier, fast: a Llama 4 model that reads images |
 | Pollinations | `openai:https://text.pollinations.ai` | none | Keyless, but its free tier refuses prompts over 16,000 characters counting messages *and* tools: Claude Code's own instructions are longer, so a run cannot start |
 
-GitHub Models needs no secret at all. Declare the permission in the workflow (`permissions: models: read`, already there) and dispatch the run: nothing to sign up for, nothing to paste into `gh secret set`.
+**GitHub Models is not on this list.** It used to be the one keyless route, and the bridge still speaks it, but its inference host no longer serves completions: `https://models.github.ai` answers `200 OK` with a two-byte `OK` body to *every* path and method, `POST /inference/chat/completions` and `GET /catalog/models` included, from two unrelated networks. A run against it fails before its first turn, and the bridge's probe now says so in the job log instead of surfacing it as a model error. `scripts/start_llm_bridge.sh` still accepts the host and the `models: read` permission is still declared, so the day it answers again the prefix works unchanged.
+
+So a free run needs one free key: Groq or Google AI Studio, both without a card, pasted into `gh secret set LLM_API_KEY`. Everything else about the dispatch is the same.
 
 Three things the bridge does so any model in those catalogs works unchanged:
 
 - **Only the tools the agents use** reach the upstream request, as they do for Claude (`--tools`).
 - **`max_tokens` is clamped** to `BRIDGE_MAX_OUTPUT` (8192 by default): Claude Code asks for 32000 output tokens when it talks to Claude, and models with a smaller ceiling reject the request.
-- **The provider key stays in the bridge process.** The agent authenticates to `127.0.0.1` with a per-run master token, so a key for one provider is never sent to another: on `models.github.ai` the bridge uses the runner's token and nothing else.
+- **The provider key stays in the bridge process.** The agent authenticates to `127.0.0.1` with a per-run master token, so a key for one provider is never sent to another, and the GitHub endpoint picks up the runner's token rather than whatever `LLM_API_KEY` holds.
 
 A free tier is a rate limit, not a promise: a run of about 30 actions sends about 60 requests, and the daily caps above are close to that. Check the provider's limits before pointing several personas at one. What the free models see and report is the same open question as in section 2: open the screenshots.
 

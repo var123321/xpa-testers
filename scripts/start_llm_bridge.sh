@@ -6,8 +6,9 @@
 #
 # The provider key stays in UPSTREAM_KEY and never reaches the agent: the agent
 # authenticates to the bridge on 127.0.0.1 with a per-run master token, and the
-# bridge adds the provider key to the upstream request. For GitHub Models the
-# runner's own token is enough, so no secret is needed at all.
+# bridge adds the provider key to the upstream request. GitHub Models needed only
+# the runner's own token, but its host answers OK to every path now (see
+# docs/cheaper-models.md), so that branch is kept for the day it returns.
 #
 # Exports to the following steps: LLM_BASE_URL and LLM_PROXY_MASTER.
 set -euo pipefail
