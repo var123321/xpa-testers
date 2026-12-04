@@ -12,12 +12,13 @@
 # Exports to the following steps: LLM_BASE_URL and LLM_PROXY_MASTER.
 set -euo pipefail
 
-: "${UPSTREAM:?llm_openai_base is empty}"
-: "${MODEL:?put the model name of the provider in the model input when llm_openai_base is set}"
+: "${UPSTREAM:?llm_base_url is empty}"
+UPSTREAM="${UPSTREAM#openai:}"
+: "${MODEL:?put the model name of the provider in the model input when llm_base_url is set}"
 
 case "${MODEL}" in
   sonnet | opus | haiku | default)
-    echo "llm_openai_base is set: put the provider's model name in the model input, not '${MODEL}'" >&2
+    echo "llm_base_url is set: put the provider's model name in the model input, not '${MODEL}'" >&2
     exit 1 ;;
 esac
 
@@ -30,7 +31,7 @@ case "${UPSTREAM}" in
     UPSTREAM_KEY="${LLM_API_KEY:-}" ;;
 esac
 if [ -z "${UPSTREAM_KEY}" ]; then
-  echo "llm_openai_base is set, but both the LLM_API_KEY secret and the runner token are empty" >&2
+  echo "llm_base_url is set, but both the LLM_API_KEY secret and the runner token are empty" >&2
   exit 1
 fi
 
@@ -38,7 +39,7 @@ PORT="${BRIDGE_PORT:-4000}"
 MASTER="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
 
 BRIDGE_UPSTREAM="${UPSTREAM}" \
-BRIDGE_PATH="${BRIDGE_PATH:-/chat/completions}" \
+BRIDGE_PATH="${BRIDGE_PATH:-$([ "${UPSTREAM}" = "https://text.pollinations.ai" ] && echo /openai || echo /chat/completions)}" \
 BRIDGE_KEY="${UPSTREAM_KEY}" \
 BRIDGE_MODEL="${MODEL}" \
 BRIDGE_MASTER="${MASTER}" \

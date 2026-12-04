@@ -60,13 +60,7 @@ on:
         description: "Model: sonnet, opus, haiku (cheapest) or a full Claude id. With llm_base_url, the provider's model name"
         default: sonnet
       llm_base_url:
-        description: "Optional: any Anthropic-compatible API instead of Claude (OpenRouter, DeepSeek, Kimi, GLM...), key in the LLM_API_KEY secret. Quality depends on how well the model reads screenshots and reasons: docs/cheaper-models.md"
-        default: ""
-      llm_openai_base:
-        description: "Free alternative to Claude, part 1: any OpenAI-compatible API with image input, e.g. https://models.github.ai/inference (needs no secret: the runner's own token is used, with the models: read permission), https://generativelanguage.googleapis.com/v1beta/openai (Gemini, key in LLM_API_KEY) or https://api.groq.com/openai/v1. Claude Code talks to it through scripts/llm_bridge.py started by scripts/start_llm_bridge.sh. Leave empty to use Claude or llm_base_url"
-        default: ""
-      llm_openai_path:
-        description: "Part 2: the endpoint under llm_openai_base, default /chat/completions. Pollinations serves its whole API on /openai, so it needs /openai"
+        description: "Prefix it with openai: to drive the agents through any OpenAI-compatible API with image input instead of an Anthropic-native one -- the free tier of GitHub Models (openai:https://models.github.ai/inference, no secret at all: the runner's own token is used, with the models: read permission), Gemini (openai:https://generativelanguage.googleapis.com/v1beta/openai, key in LLM_API_KEY) or Groq (openai:https://api.groq.com/openai/v1). scripts/start_llm_bridge.sh starts scripts/llm_bridge.py, which translates Anthropic Messages to OpenAI chat completions and keeps the provider key out of the agent. Anthropic-native endpoints (OpenRouter, DeepSeek, Kimi, GLM) need no prefix. Without this input the agents use Claude: docs/cheaper-models.md"
         default: ""
       block_hosts:
         description: Hosts the app must not reach during tests (analytics, ads), space-separated
@@ -330,10 +324,9 @@ jobs:
           sudo ip6tables -I OUTPUT -m owner --gid-owner noinet ! -o lo -j REJECT
 
       - name: Model bridge
-        if: inputs.llm_openai_base != ''
+        if: startsWith(inputs.llm_base_url, 'openai:')
         env:
-          UPSTREAM: ${{ inputs.llm_openai_base }}
-          BRIDGE_PATH: ${{ inputs.llm_openai_path }}
+          UPSTREAM: ${{ inputs.llm_base_url }}
           MODEL: ${{ inputs.model }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -356,7 +349,7 @@ jobs:
           APP_ID: ${{ inputs.app_id }}
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
-          LLM_BASE_URL: ${{ inputs.llm_openai_base != '' && 'http://127.0.0.1:4000' || inputs.llm_base_url }}
+          LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ (inputs.replay_traces == '' || inputs.repair != '') && secrets.LLM_API_KEY || '' }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
           RECORD_VIDEO: ${{ inputs.record_video }}
@@ -470,10 +463,9 @@ jobs:
         run: bash scripts/bug_report.sh
 
       - name: Model bridge
-        if: inputs.llm_openai_base != ''
+        if: startsWith(inputs.llm_base_url, 'openai:')
         env:
-          UPSTREAM: ${{ inputs.llm_openai_base }}
-          BRIDGE_PATH: ${{ inputs.llm_openai_path }}
+          UPSTREAM: ${{ inputs.llm_base_url }}
           MODEL: ${{ inputs.model }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -494,7 +486,7 @@ jobs:
           APP_ID: ${{ inputs.app_id }}
           BRIEF: ${{ inputs.bug_report != '' && inputs.brief == 'AGENT_BRIEF.md' && 'briefs/reproduce.md' || inputs.brief }}
           MODEL: ${{ inputs.model }}
-          LLM_BASE_URL: ${{ inputs.llm_openai_base != '' && 'http://127.0.0.1:4000' || inputs.llm_base_url }}
+          LLM_BASE_URL: ${{ inputs.llm_base_url }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           BLOCK_HOSTS: ${{ inputs.block_hosts }}
           RECORD_VIDEO: ${{ inputs.record_video }}
