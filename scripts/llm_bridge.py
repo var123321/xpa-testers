@@ -18,6 +18,8 @@ Environment:
   BRIDGE_MODEL      the provider's model name for every request
   BRIDGE_MASTER     optional: the token Claude Code must send (any value if unset)
   BRIDGE_PORT       default 4000
+  BRIDGE_MAX_OUTPUT the largest max_tokens the provider takes, default 8192
+                    (Claude Code asks for more when it talks to Claude)
   BRIDGE_VERBOSE    log each request and its outcome
 """
 import json
@@ -122,7 +124,9 @@ def to_openai(body):
             elif parts or calls:
                 msgs.append({"role": "user", "content": "\n".join(texts)})
 
-    req = {"model": MODEL, "messages": msgs, "max_tokens": int(body.get("max_tokens") or 4096)}
+    want = int(body.get("max_tokens") or 4096)
+    cap = int(os.environ.get("BRIDGE_MAX_OUTPUT", "8192"))
+    req = {"model": MODEL, "messages": msgs, "max_tokens": max(1, min(want, cap))}
     if body.get("temperature") is not None:
         req["temperature"] = body["temperature"]
     if body.get("stop_sequences"):
