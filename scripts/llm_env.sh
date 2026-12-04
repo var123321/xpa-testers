@@ -13,7 +13,7 @@
 export FORCE_PROMPT_CACHING_5M="${FORCE_PROMPT_CACHING_5M:-1}"
 AGENT_TOOLS="${AGENT_TOOLS:-Bash,Read,Write,Edit}"
 if [ -n "${LLM_BASE_URL:-}" ]; then
-  if [ -z "${LLM_API_KEY:-}" ]; then
+  if [ -z "${LLM_API_KEY:-}" ] && [ -z "${LLM_PROXY_MASTER:-}" ]; then
     echo "llm_base_url is set, but the LLM_API_KEY secret is empty" >&2
     return 1
   fi
@@ -22,7 +22,9 @@ if [ -n "${LLM_BASE_URL:-}" ]; then
       echo "llm_base_url is set: put the provider's model name in the model input, not '${MODEL:-}'" >&2
       return 1 ;;
   esac
-  export ANTHROPIC_BASE_URL="${LLM_BASE_URL%/}" ANTHROPIC_AUTH_TOKEN="$LLM_API_KEY" ANTHROPIC_API_KEY=""
+  # Through the bridge (llm_openai_base) the agent gets only the local master
+  # token: the provider key stays in the bridge process.
+  export ANTHROPIC_BASE_URL="${LLM_BASE_URL%/}" ANTHROPIC_AUTH_TOKEN="${LLM_PROXY_MASTER:-$LLM_API_KEY}" ANTHROPIC_API_KEY=""
   unset CLAUDE_CODE_OAUTH_TOKEN
   # Claude Code also sends small background requests (titles, summaries) to its
   # "haiku" slot: the provider only knows MODEL, so every slot uses it
