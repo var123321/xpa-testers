@@ -40,8 +40,10 @@ PORT = int(os.environ.get("BRIDGE_PORT", "4000"))
 VERBOSE = os.environ.get("BRIDGE_VERBOSE", "") not in ("", "0")
 
 
-def log(*a):
-    if VERBOSE:
+def log(*a, always=False):
+    # An error the agent only sees as "500" is worth printing even when the
+    # per-request logging is off: pass always=True for every failure path.
+    if VERBOSE or always:
         print(*a, file=sys.stderr, flush=True)
 
 
@@ -215,7 +217,37 @@ def call_upstream(req):
         method="POST",
     )
     with urllib.request.urlopen(r, timeout=600) as resp:
-        return json.loads(resp.read().decode("utf-8", "replace"))
+        raw = resp.read()
+        status = resp.status
+        ctype = resp.headers.get("Content-Type") or "?"
+    # A 2xx is not proof of a chat completion: a gateway can answer with an empty
+    # body, an HTML error page or an SSE stream. Name which one it was, so the
+    # error does not read as a model failure at "line 1 column 1".
+    if raw.lstrip().startswith(b"data:"):
+        raise RuntimeError("upstream answered %d %s with an SSE stream: %r" % (status, ctype, raw[:200]))
+    if not raw.strip():
+        raise RuntimeError("upstream answered %d %s with an empty body" % (status, ctype))
+    try:
+        return json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        raise RuntimeError("upstream answered %d %s with a body that is not JSON: %r" % (status, ctype, raw[:300]))
+
+
+def probe():
+    """One tiny request before the agents start: a wrong key, model name or path
+    fails here, in the job log, instead of inside the agent's first turn."""
+    try:
+        data = call_upstream({"model": MODEL, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 8})
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:400]
+        log("probe FAILED: HTTP %d %s" % (e.code, detail), always=True)
+        return 1
+    except Exception as e:  # noqa: BLE001 - the run must say why it cannot start
+        log("probe FAILED:", repr(e), always=True)
+        return 1
+    choice = (data.get("choices") or [{}])[0]
+    log("probe ok: %s answered, finish_reason=%s" % (UPSTREAM, choice.get("finish_reason")), always=True)
+    return 0
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -266,13 +298,13 @@ class Handler(BaseHTTPRequestHandler):
             data = call_upstream(to_openai(body))
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:600]
-            log("upstream HTTP", e.code, detail)
+            log("upstream HTTP", e.code, detail, always=True)
             kind = {401: "authentication_error", 403: "permission_error", 404: "not_found_error",
                     429: "rate_limit_error"}.get(e.code, "api_error")
             return self._json(e.code if e.code in (401, 403, 404, 429) else 500,
                               {"type": "error", "error": {"type": kind, "message": detail}})
         except Exception as e:  # noqa: BLE001 - the agent must see every failure
-            log("upstream failed", repr(e))
+            log("upstream failed", repr(e), always=True)
             return self._json(500, {"type": "error", "error": {"type": "api_error", "message": repr(e)[:300]}})
 
         blocks, stop, usage = from_openai(data, MODEL)
@@ -324,6 +356,9 @@ def main():
     if not UPSTREAM or not KEY or not MODEL:
         sys.exit("BRIDGE_UPSTREAM, BRIDGE_KEY and BRIDGE_MODEL are required")
     log("bridging :%d -> %s (%s)" % (PORT, UPSTREAM, MODEL))
+    if os.environ.get("BRIDGE_PROBE"):
+        if probe():
+            sys.exit("the model bridge cannot reach %s: the job log above says why" % UPSTREAM)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 
 

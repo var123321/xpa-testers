@@ -45,6 +45,7 @@ BRIDGE_MODEL="${MODEL}" \
 BRIDGE_MASTER="${MASTER}" \
 BRIDGE_PORT="${PORT}" \
 BRIDGE_VERBOSE=1 \
+BRIDGE_PROBE=1 \
   nohup python3 scripts/llm_bridge.py >bridge.log 2>&1 &
 
 ready=0
@@ -63,4 +64,7 @@ fi
   echo "LLM_PROXY_MASTER=${MASTER}"
 } >>"$GITHUB_ENV"
 
+# The probe's verdict belongs in the job log: when the provider rejects the key
+# or the model name, this is the line that says so.
+cat bridge.log || true
 echo "Model ${MODEL} through the bridge to ${UPSTREAM#*://}"

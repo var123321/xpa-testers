@@ -42,7 +42,36 @@ With `llm_base_url` set, [scripts/llm_env.sh](../scripts/llm_env.sh) sends every
 
 Then open that persona's screenshots and report. Did it see the screen? Did it get past the onboarding? Are the findings real? Claude Code is built and tested with Claude models, and OpenRouter's own guide warns that other models may not work as well: one may stop early, loop, or fail a tool call. That is a limit of the model, not of your setup.
 
-## 3. Spend less with any model
+## 3. Free: any OpenAI-compatible API, through the local bridge
+
+Claude Code only speaks Anthropic's Messages format, so an API that speaks OpenAI's chat completions needs a translation step. [scripts/llm_bridge.py](../scripts/llm_bridge.py) is that step, and the workflow's **Model bridge** step starts it on `127.0.0.1` before the emulator. Claude Code talks to the bridge in Anthropic's format; the bridge sends each request upstream in OpenAI's format, then replays the answer as an Anthropic stream, tool calls and images included.
+
+Mark the input with an `openai:` prefix and the bridge is wired in for you:
+
+```bash
+gh workflow run agent-testers.yml \
+  -f 'llm_base_url=openai:https://models.github.ai/inference' -f model=openai/gpt-4o-mini \
+  -f android_personas=anna -f ios_personas=none
+```
+
+| Provider | `llm_base_url` | Key | Free tier |
+|---|---|---|---|
+| GitHub Models | `openai:https://models.github.ai/inference` | none: the runner's own token, through the `models: read` permission | The free tier of your GitHub account, no card and no signup: `openai/gpt-4o-mini` and `openai/gpt-4.1*` read images |
+| Google AI Studio (Gemini) | `openai:https://generativelanguage.googleapis.com/v1beta/openai` | `LLM_API_KEY` | Free tier with a per-day request cap: `gemini-2.5-flash` reads images |
+| Groq | `openai:https://api.groq.com/openai/v1` | `LLM_API_KEY` | Free tier, fast: a Llama 4 model that reads images |
+| Pollinations | `openai:https://text.pollinations.ai` | none | Keyless, but its free tier refuses prompts over 16,000 characters counting messages *and* tools: Claude Code's own instructions are longer, so a run cannot start |
+
+GitHub Models needs no secret at all. Declare the permission in the workflow (`permissions: models: read`, already there) and dispatch the run: nothing to sign up for, nothing to paste into `gh secret set`.
+
+Three things the bridge does so any model in those catalogs works unchanged:
+
+- **Only the tools the agents use** reach the upstream request, as they do for Claude (`--tools`).
+- **`max_tokens` is clamped** to `BRIDGE_MAX_OUTPUT` (8192 by default): Claude Code asks for 32000 output tokens when it talks to Claude, and models with a smaller ceiling reject the request.
+- **The provider key stays in the bridge process.** The agent authenticates to `127.0.0.1` with a per-run master token, so a key for one provider is never sent to another: on `models.github.ai` the bridge uses the runner's token and nothing else.
+
+A free tier is a rate limit, not a promise: a run of about 30 actions sends about 60 requests, and the daily caps above are close to that. Check the provider's limits before pointing several personas at one. What the free models see and report is the same open question as in section 2: open the screenshots.
+
+## 4. Spend less with any model
 
 ### Where the money goes
 
